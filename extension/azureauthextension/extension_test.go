@@ -386,6 +386,13 @@ func TestAuthenticate(t *testing.T) {
 			},
 			withVerifier: true,
 		},
+		// gRPC metadata keys are always lowercase.
+		"valid_authenticate_lowercase_header": {
+			headers: map[string][]string{
+				"authorization": {"Bearer test"},
+			},
+			withVerifier: true,
+		},
 	}
 
 	for name, test := range tests {
