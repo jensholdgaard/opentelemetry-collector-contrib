@@ -10,7 +10,7 @@ component: extension/azure_auth
 note: Support authenticating gRPC clients by implementing `extensionauth.GRPCClient`.
 
 # Mandatory: One or more tracking issues related to the change. You can use the PR number here if no issue exists.
-issues: []
+issues: [54842]
 
 # (Optional) One or more lines of additional information to render under the main note that will be added to the release notes.
 # These lines will be padded with 2 spaces and then inserted directly into the document.
