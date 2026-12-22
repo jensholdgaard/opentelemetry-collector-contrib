@@ -123,7 +123,7 @@ extensions:
       client_id: ${CLIENT_ID}
 
 exporters:
-  otlp:
+  otlp_grpc:
     endpoint: <your-endpoint>:443
     auth:
       authenticator: azure_auth
