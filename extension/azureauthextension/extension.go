@@ -9,7 +9,6 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -386,13 +385,11 @@ func (*perRPCCredentials) RequireTransportSecurity() bool {
 }
 
 // hostFromURI extracts the host name, without port, from the URI that gRPC
-// passes to GetRequestMetadata (for example "https://example.com:443/pkg.Service").
+// passes to GetRequestMetadata (for example "https://example.com:4317/pkg.Service").
 func hostFromURI(uri string) string {
-	if u, err := url.Parse(uri); err == nil && u.Host != "" {
-		return u.Hostname()
+	u, err := url.Parse(uri)
+	if err != nil {
+		return ""
 	}
-	if host, _, err := net.SplitHostPort(uri); err == nil {
-		return host
-	}
-	return uri
+	return u.Hostname()
 }

@@ -507,17 +507,17 @@ func TestPerRPCCredentials(t *testing.T) {
 		expectedScopes []string
 		expectedErr    string
 	}{
-		"host_derived_scope_strips_port": {
-			uri:            []string{"https://example.monitor.azure.com:443/opentelemetry.proto.collector.logs.v1.LogsService"},
+		"host_derived_scope": {
+			uri:            []string{"https://example.monitor.azure.com/opentelemetry.proto.collector.logs.v1.LogsService"},
 			expectedScopes: []string{"https://example.monitor.azure.com/.default"},
 		},
-		"host_without_scheme": {
-			uri:            []string{"example.monitor.azure.com:4317"},
+		"host_derived_scope_strips_port": {
+			uri:            []string{"https://example.monitor.azure.com:4317/opentelemetry.proto.collector.logs.v1.LogsService"},
 			expectedScopes: []string{"https://example.monitor.azure.com/.default"},
 		},
 		"configured_scopes_override_host": {
 			scopes:         []string{"https://monitor.azure.com/.default"},
-			uri:            []string{"https://example.monitor.azure.com:443"},
+			uri:            []string{"https://example.monitor.azure.com/opentelemetry.proto.collector.logs.v1.LogsService"},
 			expectedScopes: []string{"https://monitor.azure.com/.default"},
 		},
 		"configured_scopes_without_uri": {
@@ -528,7 +528,7 @@ func TestPerRPCCredentials(t *testing.T) {
 			expectedErr: "unable to determine host",
 		},
 		"credential_error": {
-			uri:           []string{"https://example.monitor.azure.com:443"},
+			uri:           []string{"https://example.monitor.azure.com/opentelemetry.proto.collector.logs.v1.LogsService"},
 			credentialErr: errors.New("token fetch failed"),
 			expectedErr:   "azure_auth: failed to get token: token fetch failed",
 		},
