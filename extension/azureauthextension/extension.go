@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 
@@ -22,6 +23,7 @@ import (
 	"go.opentelemetry.io/collector/extension/extensionauth"
 	"go.uber.org/zap"
 	"golang.org/x/oauth2"
+	"google.golang.org/grpc/credentials"
 
 	"github.com/open-telemetry/opentelemetry-collector-contrib/extension/dbauth"
 )
@@ -64,6 +66,7 @@ type tokenSource interface {
 var (
 	_ extension.Extension      = (*authenticator)(nil)
 	_ extensionauth.HTTPClient = (*authenticator)(nil)
+	_ extensionauth.GRPCClient = (*authenticator)(nil)
 	_ extensionauth.Server     = (*authenticator)(nil)
 	_ azcore.TokenCredential   = (*authenticator)(nil)
 	_ dbauth.Provider          = (*authenticator)(nil)
@@ -340,4 +343,53 @@ func (r *roundTripper) RoundTrip(request *http.Request) (*http.Response, error) 
 	req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", token))
 
 	return r.base.RoundTrip(req)
+}
+
+// PerRPCCredentials returns a gRPC credentials.PerRPCCredentials that adds an
+// Azure access token as a bearer token to every outgoing RPC.
+func (a *authenticator) PerRPCCredentials() (credentials.PerRPCCredentials, error) {
+	return &perRPCCredentials{auth: a}, nil
+}
+
+type perRPCCredentials struct {
+	auth *authenticator
+}
+
+var _ credentials.PerRPCCredentials = (*perRPCCredentials)(nil)
+
+// GetRequestMetadata returns the "authorization" metadata for the RPC. When no
+// scopes are configured, the scope is derived from the host of the target URI,
+// the same way it is done for HTTP requests.
+func (c *perRPCCredentials) GetRequestMetadata(ctx context.Context, uri ...string) (map[string]string, error) {
+	var host string
+	if len(uri) > 0 {
+		host = hostFromURI(uri[0])
+	}
+	if host == "" && len(c.auth.scopes) == 0 {
+		return nil, errors.New("azure_auth: unable to determine host from gRPC request URI and no scopes configured")
+	}
+
+	token, err := c.auth.getTokenForHost(ctx, host)
+	if err != nil {
+		return nil, fmt.Errorf("azure_auth: failed to get token: %w", err)
+	}
+	return map[string]string{
+		"authorization": "Bearer " + token,
+	}, nil
+}
+
+// RequireTransportSecurity returns true: bearer tokens must not be sent over
+// plain-text connections.
+func (*perRPCCredentials) RequireTransportSecurity() bool {
+	return true
+}
+
+// hostFromURI extracts the host name, without port, from the URI that gRPC
+// passes to GetRequestMetadata (for example "https://example.com:4317/pkg.Service").
+func hostFromURI(uri string) string {
+	u, err := url.Parse(uri)
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
 }

@@ -386,6 +386,13 @@ func TestAuthenticate(t *testing.T) {
 			},
 			withVerifier: true,
 		},
+		// gRPC metadata keys are always lowercase.
+		"valid_authenticate_lowercase_header": {
+			headers: map[string][]string{
+				"authorization": {"Bearer test"},
+			},
+			withVerifier: true,
+		},
 	}
 
 	for name, test := range tests {
@@ -486,6 +493,66 @@ func TestRoundTrip(t *testing.T) {
 			} else {
 				require.NoError(t, err)
 			}
+		})
+	}
+}
+
+func TestPerRPCCredentials(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		scopes         []string
+		uri            []string
+		credentialErr  error
+		expectedScopes []string
+		expectedErr    string
+	}{
+		"host_derived_scope": {
+			uri:            []string{"https://example.monitor.azure.com/opentelemetry.proto.collector.logs.v1.LogsService"},
+			expectedScopes: []string{"https://example.monitor.azure.com/.default"},
+		},
+		"host_derived_scope_strips_port": {
+			uri:            []string{"https://example.monitor.azure.com:4317/opentelemetry.proto.collector.logs.v1.LogsService"},
+			expectedScopes: []string{"https://example.monitor.azure.com/.default"},
+		},
+		"configured_scopes_override_host": {
+			scopes:         []string{"https://monitor.azure.com/.default"},
+			uri:            []string{"https://example.monitor.azure.com/opentelemetry.proto.collector.logs.v1.LogsService"},
+			expectedScopes: []string{"https://monitor.azure.com/.default"},
+		},
+		"configured_scopes_without_uri": {
+			scopes:         []string{"https://monitor.azure.com/.default"},
+			expectedScopes: []string{"https://monitor.azure.com/.default"},
+		},
+		"no_uri_no_scopes": {
+			expectedErr: "unable to determine host",
+		},
+		"credential_error": {
+			uri:           []string{"https://example.monitor.azure.com/opentelemetry.proto.collector.logs.v1.LogsService"},
+			credentialErr: errors.New("token fetch failed"),
+			expectedErr:   "azure_auth: failed to get token: token fetch failed",
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m := &mockTokenCredential{}
+			m.On("GetToken", mock.Anything, mock.Anything).Return(azcore.AccessToken{Token: "test"}, tc.credentialErr)
+			auth := authenticator{credential: m, scopes: tc.scopes}
+
+			creds, err := auth.PerRPCCredentials()
+			require.NoError(t, err)
+			require.True(t, creds.RequireTransportSecurity())
+
+			md, err := creds.GetRequestMetadata(t.Context(), tc.uri...)
+			if tc.expectedErr != "" {
+				require.ErrorContains(t, err, tc.expectedErr)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, map[string]string{"authorization": "Bearer test"}, md)
+			m.AssertCalled(t, "GetToken", mock.Anything, policy.TokenRequestOptions{Scopes: tc.expectedScopes})
 		})
 	}
 }

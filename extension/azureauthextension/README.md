@@ -14,7 +14,7 @@
 
 This extension can be used in two directions:
 
-- **In exporters (outbound):** attaches the collector's Azure identity as a bearer token to outgoing requests.
+- **In exporters (outbound):** attaches the collector's Azure identity as a bearer token to outgoing HTTP and gRPC requests. For gRPC exporters, TLS must be enabled, since the extension refuses to send bearer tokens over plain-text connections.
 - **In receivers (inbound):** when wired as an `extensionauth.Server` (for example, `protocols.http.auth.authenticator: azure_auth`), validates incoming bearer tokens as OIDC JWTs against a configured issuer and audience. Requires the `server` block (see [Inbound JWT validation](#inbound-jwt-validation)).
 
 > **Security advisory:** Versions `v0.124.0` through `v0.150.0` contain a server-side authentication bypass (`GHSA-pjv4-3c63-699f`). Do not use `azure_auth` under a receiver `auth:` block on those versions. The outbound exporter usage is unaffected.
@@ -110,6 +110,23 @@ extensions:
   azure_auth:
     scopes:
       - https://monitor.azure.com/.default
+```
+
+### With a gRPC exporter
+
+When `scopes` is not set, the scope is derived from the host of the gRPC endpoint (port excluded), in the same way as for HTTP.
+
+```yaml
+extensions:
+  azure_auth:
+    managed_identity:
+      client_id: ${CLIENT_ID}
+
+exporters:
+  otlp_grpc:
+    endpoint: <your-endpoint>:443
+    auth:
+      authenticator: azure_auth
 ```
 
 ### Inbound JWT validation
